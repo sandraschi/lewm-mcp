@@ -65,10 +65,13 @@ pub fn materialize_backend(app: &AppHandle) -> Result<PathBuf, String> {
 fn free_port(port: u16) -> bool {
     let kill_cmd = format!(
         "Stop-Process -Name 'lewm-mcp-backend' -Force -ErrorAction SilentlyContinue; \
-         Stop-Process -Name 'lewm-mcp-native' -Force -ErrorAction SilentlyContinue; \
-         taskkill /F /IM lewm-mcp-backend.exe /T 2>$null; \
-         taskkill /F /IM lewm-mcp-native.exe /T 2>$null"
+         Get-Process -Name 'lewm-mcp-native' -ErrorAction SilentlyContinue | Where-Object Id -ne __SELF_PID__ | Stop-Process -Force -ErrorAction SilentlyContinue; \
+         taskkill /F /IM lewm-mcp-backend.exe /T 2>$null"
     );
+    // free_port runs inside this app: leave its own process out of the kill by image name,
+    // or the app kills itself at every start (TAURI_PRODUCTION_PITFALLS 16 #8).
+    let kill_cmd_owned = kill_cmd.replace("__SELF_PID__", &std::process::id().to_string());
+    let kill_cmd = kill_cmd_owned.as_str();
     let _ = Command::new("powershell.exe")
         .args(["-NoProfile", "-Command", &kill_cmd])
         .stdout(Stdio::null()).stderr(Stdio::null())
